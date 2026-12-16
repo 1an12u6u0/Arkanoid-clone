@@ -3,12 +3,19 @@
 #include <vector>
 #include <algorithm>
 #include <fstream>
+#include <string>
+#include <sstream>
 
 const int Screen_width =700;
 const int Screen_height=800;
 
 int score=0;
 int highscore=0;
+
+int curr_level=1;
+
+const std::string textures_path="assets/textures";
+const std::string levels_path="assets/levels";
 
 void load_highscore(){
     std::ifstream file("highscore.txt");
@@ -43,7 +50,7 @@ class Player{
     public:
         Rectangle get_rec() const {return slider;}
         Player(){
-            slider_tex=LoadTexture("assets/long_slider.png");
+            slider_tex=LoadTexture((textures_path+"/long_slider.png").c_str());
             slider={
                 Screen_width/2.0f-50,
                 (float)(Screen_height-100),
@@ -111,45 +118,91 @@ class Blocks{
         float frame_width =0.0f;
         float frame_height=0.0f;
 
+        unsigned int rows=0;
+        unsigned int cols=0;
+
         //Blocks vector so we can draw,animate,etc for every block
         std::vector<block> blocks;
+        //blocks types
+        std::vector<std::vector<int>> level_map;
     public:
         std::vector<block>& get_blocks(){return blocks;}
+        void load_level_from_file(const std::string& file_path){
+            std::ifstream file(file_path);
+            if(!file.is_open()){
+                for(int i=0;i<5;i++) std::cerr<<"level file: "<<file_path<<" couldnt be opened or it doesnt exist"<<'\n';
+                return;
+            }
+
+            std::vector<std::vector<int>> loaded_map;
+            std::string line;
+
+            //levels shouldnt be bigger than 20 cols
+            while(std::getline(file,line)){
+                if(line.empty()) continue;
+
+                std::stringstream ss(line);
+                std::vector<int> row;
+                int val;
+
+                while(ss>>val) row.push_back(val);
+                if(!row.empty()) loaded_map.push_back(row); 
+            }
+
+            file.close();
+
+            if(loaded_map.empty()){
+                for(int i=0;i<5;i++) std::cerr<<"could load map from file"<<'\n';
+                return;
+            }
+
+            load_level(loaded_map);
+            return;
+        }
         Blocks(){
             //load all textures and add them to the textures vec
-            breakable_textures.push_back(LoadTexture("assets/cyan_block_particles.png"));   // 0 (CYAN - 1)
-            breakable_textures.push_back(LoadTexture("assets/red_block_particles.png"));    // 1 (RED - 1)
-            breakable_textures.push_back(LoadTexture("assets/green_block_particles.png"));  // 2 (GREEN - 1)
-            breakable_textures.push_back(LoadTexture("assets/yellow_block_particles.png")); // 3 (YELLOW - 1)
-            breakable_textures.push_back(LoadTexture("assets/purple_block_particles.png")); // 4 (PURPLE - 1)
-            breakable_textures.push_back(LoadTexture("assets/orange_block_particles.png")); // 5 (ORANGE - 1)
-            breakable_textures.push_back(LoadTexture("assets/brown_block_particles.png"));  // 6 (BROWN - 1)
+            breakable_textures.push_back(LoadTexture((textures_path+"/cyan_block_particles.png").c_str()));   // 0 (CYAN - 1)
+            breakable_textures.push_back(LoadTexture((textures_path+"/red_block_particles.png").c_str()));    // 1 (RED - 1)
+            breakable_textures.push_back(LoadTexture((textures_path+"/green_block_particles.png").c_str()));  // 2 (GREEN - 1)
+            breakable_textures.push_back(LoadTexture((textures_path+"/yellow_block_particles.png").c_str())); // 3 (YELLOW - 1)
+            breakable_textures.push_back(LoadTexture((textures_path+"/purple_block_particles.png").c_str())); // 4 (PURPLE - 1)
+            breakable_textures.push_back(LoadTexture((textures_path+"/orange_block_particles.png").c_str())); // 5 (ORANGE - 1)
+            breakable_textures.push_back(LoadTexture((textures_path+"/brown_block_particles.png").c_str()));  // 6 (BROWN - 1)
 
             //gray blocks that dont break
-            gray_texture=LoadTexture("assets/gray_blocks.png");
+            gray_texture = LoadTexture((textures_path + "/gray_blocks.png").c_str());
 
             //I use the first texture to load its width
             frame_width =(float)breakable_textures[0].width/frame_cnt;
             frame_height=(float)breakable_textures[0].height;
+        }
+        void load_level(const std::vector<std::vector<int>>& new_map){
+            blocks.clear();
+            level_map=new_map;
 
-            const int rows=6;
-            const int cols=12;
-
-            //make the level
-            int level_map[rows][cols];
-            for(int r=0;r<rows;r++){
-                for(int c=0;c<cols;c++){
-                    int color=GR-r;
-                    level_map[r][c]=color;
-                }
+            rows=level_map.size();
+            if(rows==0) {
+                for(int i=0;i<5;i++) std::cerr<<"no rows,level might not be loaded or it doesnt exist"<<'\n';
+                return;
             }
 
-            //scale the texture
-            float scale=1.8f;
-            float block_width =frame_width*scale;
-            float block_height=frame_height*scale;
+            cols=level_map[0].size();
+            if(cols==0){
+                for(int i=0;i<5;i++) std::cerr<<"no cols,level might not be loaded or it doesnt exist"<<'\n';
+                return;
+            }
+
+            float empty_space=40.0f; //empty space left and right
+            float available_width=Screen_width-2.0f*empty_space;
             float padding=4.0f;
 
+            //block width based on cols and padding
+            float max_block_width=(available_width-((cols-1)*padding))/(float)cols;
+            float scale=std::min(1.8f,max_block_width/frame_width);
+
+            float block_width=frame_width*scale;
+            float block_height=frame_height*scale;            
+            
             float total_width=cols*(block_width+padding)-padding;
             float start_x=(Screen_width-total_width)/2.0f;
             float start_y=60.0f;
@@ -258,7 +311,7 @@ class Ball{
         float scale=3.0f;
     public:
         Ball(){
-            ball_tex=LoadTexture("assets/ball.png");
+            ball_tex=LoadTexture((textures_path+"/ball.png").c_str());
             radius=ball_tex.width/2.0f;
         }
         void unload(){UnloadTexture(ball_tex);}
@@ -393,6 +446,9 @@ int main(){
     Ball ball;
     Player player;
     Blocks blocks;
+
+    std::string level_to_load_path=levels_path+"/level"+std::to_string(curr_level)+".txt";
+    blocks.load_level_from_file(level_to_load_path);
 
     int lives=0;
 
