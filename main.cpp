@@ -13,6 +13,7 @@ int score=0;
 int highscore=0;
 
 int curr_level=1;
+int drop_chance=60; //powerup drow chance
 
 const std::string textures_path="assets/textures";
 const std::string levels_path="assets/levels";
@@ -45,29 +46,67 @@ class Player{
         Color slider_color=DARKGRAY;
         float scale=1.5f;
 
-        Texture2D slider_tex;
+        Texture2D curr_slider_tex;
+        int current_size=0;
+
+        Texture2D long_slider;
+        Texture2D medium_slider;
+        Texture2D small_slider;
         Rectangle slider={};
+
+        float size_timer=0.0f;
     public:
+        void temp_size(int new_size,float duration=10.0f){
+            change_slider(new_size);
+            size_timer=duration;
+        }
+        void change_slider(int new_size){
+            //new_size is 1,2,3 depending on length
+            if(new_size>3||new_size<1||new_size==current_size) return;
+            current_size=new_size;
+
+            if(new_size==1) curr_slider_tex=small_slider;
+            else if(new_size==2) curr_slider_tex=medium_slider;
+            else if(new_size==3) curr_slider_tex=long_slider;
+            
+            float center_x=slider.x+slider.width/2.0f;
+            slider.width=curr_slider_tex.width*scale;
+            slider.height=curr_slider_tex.height*scale;
+
+            slider.x=center_x-slider.width/2.0f;
+            if(slider.x<0) slider.x=0;
+            else if(slider.x>Screen_width-slider.width) slider.x=Screen_width-slider.width;
+        }
         Rectangle get_rec() const {return slider;}
         Player(){
-            slider_tex=LoadTexture((textures_path+"/long_slider.png").c_str());
+            long_slider=LoadTexture((textures_path+"/long_slider.png").c_str());
+            medium_slider=LoadTexture((textures_path+"/slider.png").c_str());
+            small_slider=LoadTexture((textures_path+"/small_slider.png").c_str());
+
+            curr_slider_tex=medium_slider;
+            current_size=2;
+
             slider={
                 Screen_width/2.0f-50,
                 (float)(Screen_height-100),
-                slider_tex.width*scale,
-                slider_tex.height*scale
+                curr_slider_tex.width*scale,
+                curr_slider_tex.height*scale
             };
         }
-        void unload(){UnloadTexture(slider_tex);}
+        void unload(){
+            UnloadTexture(long_slider);
+            UnloadTexture(medium_slider);
+            UnloadTexture(small_slider);
+        }
         void draw(){
             Rectangle src={
                 0.0f,
                 0.0f,
-                (float)slider_tex.width,
-                (float)slider_tex.height
+                (float)curr_slider_tex.width,
+                (float)curr_slider_tex.height
             };
             DrawTexturePro(
-                slider_tex,
+                curr_slider_tex,
                 src,
                 slider,
                 {0.0f,0.0f},
@@ -76,6 +115,14 @@ class Player{
             );
         }
         void update(){
+            if(size_timer>0.0f){
+                size_timer-=GetFrameTime();
+                if(size_timer<=0.0f){
+                    size_timer=0.0f;
+                    change_slider(2);
+                }
+            }
+
            int mouse_x=GetMouseX()-slider.width/2;
            if(mouse_x>=Screen_width-slider.width) slider.x=Screen_width-slider.width;
            else if(mouse_x<=0) slider.x=0;
@@ -106,6 +153,50 @@ enum BlockType {
     GR//gray
 };
 
+enum PowerupType{
+    L,//adds 1 to the lives
+    EX,//expand paddle for 10 sec
+    SH,//shrink paddle for 10 sec
+    AB,//add ball
+    END
+};
+
+struct Powerup{
+    int type=0;
+    float x=0.0f;
+    float y=0.0f;
+};
+class Balls;
+
+class Powerups{
+    private:
+        float radius=10.0f;
+        float fall_speed=100.0f;
+        Color colors[END]={RED,GREEN,PURPLE,ORANGE};
+        std::vector<Powerup> powerups;
+        // Color L_color =RED;
+        // Color EX_color=GREEN;
+        // Color SH_color=PURPLE;
+        // Color AB_color=ORANGE;
+    public:
+        void spawn(Rectangle block_rec){
+            if(GetRandomValue(1,100)>drop_chance) return;
+
+            Powerup p;
+            p.type=(PowerupType)GetRandomValue(0,END-1);
+            p.x=block_rec.x+block_rec.width/2.0f;
+            p.y=block_rec.y+block_rec.height/2.0f;
+            powerups.push_back(p);
+        }
+        void update(float dt,Player& player,int& lives,Balls& balls);
+        void draw(){
+            for(const auto& powerup:powerups){
+                DrawCircle(powerup.x,powerup.y,radius,colors[powerup.type]);
+            }
+        }
+        void clear(){powerups.clear();}
+};
+
 class Blocks{
     private:
         //the block has 12 states
@@ -130,7 +221,7 @@ class Blocks{
         void load_level_from_file(const std::string& file_path){
             std::ifstream file(file_path);
             if(!file.is_open()){
-                for(int i=0;i<5;i++) std::cerr<<"level file: "<<file_path<<" couldnt be opened or it doesnt exist"<<'\n';
+                for(int i=0;i<5;i++) std::cerr<<"level file: "<<file_path<<" couldnt be opened or it doesnt exist\n";
                 return;
             }
 
@@ -152,7 +243,7 @@ class Blocks{
             file.close();
 
             if(loaded_map.empty()){
-                for(int i=0;i<5;i++) std::cerr<<"could load map from file"<<'\n';
+                for(int i=0;i<5;i++) std::cerr<<"could load map from file\n";
                 return;
             }
 
@@ -182,13 +273,13 @@ class Blocks{
 
             rows=level_map.size();
             if(rows==0) {
-                for(int i=0;i<5;i++) std::cerr<<"no rows,level might not be loaded or it doesnt exist"<<'\n';
+                for(int i=0;i<5;i++) std::cerr<<"no rows,level might not be loaded or it doesnt exist\n";
                 return;
             }
 
             cols=level_map[0].size();
             if(cols==0){
-                for(int i=0;i<5;i++) std::cerr<<"no cols,level might not be loaded or it doesnt exist"<<'\n';
+                for(int i=0;i<5;i++) std::cerr<<"no cols,level might not be loaded or it doesnt exist\n";
                 return;
             }
 
@@ -294,100 +385,126 @@ class Blocks{
         
 };
 
-class Ball{
+struct Ball{
+    Vector2 pos={
+        Screen_width/2.0f,
+        Screen_height-150
+    };
+    float speed_x=4.0f;
+    float speed_y=-4.0f;
+};
+
+class Balls{
     private:
         float radius;
-        Vector2 pos={
-            Screen_width/2.0f,
-            Screen_height-150
-        };
-        float speed_x=4.0f;
-        float speed_y=4.0f;
-        bool moving=false;
-
         bool terminate=false;
 
         Texture2D ball_tex;
         float scale=3.0f;
-    public:
-        Ball(){
-            ball_tex=LoadTexture((textures_path+"/ball.png").c_str());
-            radius=ball_tex.width/2.0f;
-        }
-        void unload(){UnloadTexture(ball_tex);}
-        void check_collision_with_slider(const Player& player){
+
+        std::vector<Ball> balls;
+        bool moving=false;
+
+        void check_collision_with_slider(Ball& ball,const Player& player){
             Rectangle slider=player.get_rec();
             
-            if(CheckCollisionCircleRec(pos,radius,slider)&&speed_y>0){
-                speed_y*=-1;
-                pos.y=slider.y-radius;
+            if(CheckCollisionCircleRec(ball.pos,radius,slider)&&ball.speed_y>0){
+                ball.speed_y*=-1;
+                ball.pos.y=slider.y-radius;
 
                 float paddle_center=slider.x+slider.width/2.0f;
-                float hit_offset=(pos.x-paddle_center)/(slider.width/2.0f);
+                float hit_offset=(ball.pos.x-paddle_center)/(slider.width/2.0f);
 
                 //add a little bit of randomness
                 float jitter=GetRandomValue(-5,5)/10.0f;
-                speed_x=(hit_offset*5.0f)+jitter;
+                ball.speed_x=(hit_offset*5.0f)+jitter;
             }
         }
-        void check_collison_with_blocks(Blocks& blocks){
+        void check_collison_with_blocks(Ball& ball,Blocks& blocks,Powerups& powerup){
             for(auto& b:blocks.get_blocks()){
                 if(!b.show||b.do_break) continue;
 
-                if(CheckCollisionCircleRec(pos,radius,b.rec)){
-                    if(b.color_idx!=(GR-1)) b.do_break=true;
+                if(CheckCollisionCircleRec(ball.pos,radius,b.rec)){
+                    if(b.color_idx!=(GR-1)) {
+                        b.do_break=true;
+                        powerup.spawn(b.rec);
+                        score+=5;
+                        save_highscore();
+                    }
 
                     //check which part of the block the ball has hit
-                    float left  =(pos.x+radius)-b.rec.x;
-                    float right =(b.rec.x+b.rec.width)-pos.x+radius;
-                    float top   =(pos.y+radius)-b.rec.y;
-                    float bottom=(b.rec.y+b.rec.height)-pos.y+radius;
+                    float left  =(ball.pos.x+radius)-b.rec.x;
+                    float right =(b.rec.x+b.rec.width)-ball.pos.x+radius;
+                    float top   =(ball.pos.y+radius)-b.rec.y;
+                    float bottom=(b.rec.y+b.rec.height)-ball.pos.y+radius;
 
                     float min_x=std::min(left,right);
                     float min_y=std::min(top,bottom);
 
-                    if(min_x<min_y) speed_x*=-1;
-                    else speed_y*=-1;
-
-                    score+=5;
-                    save_highscore();
+                    if(min_x<min_y) ball.speed_x*=-1;
+                    else ball.speed_y*=-1;
 
                     break;
                 }
             }
         }
-        void update(const Player& player,Blocks& blocks){
+    public:
+        void add_ball() {
+            Ball new_ball;
+            if (!balls.empty()) {
+                new_ball.pos = balls[0].pos;
+            }
+            new_ball.speed_x = (GetRandomValue(0, 1) == 0 ? -4.0f : 4.0f);
+            new_ball.speed_y = -4.0f;
+            balls.push_back(new_ball);
+            moving = true;
+        }
+        Balls(){
+            ball_tex=LoadTexture((textures_path+"/ball.png").c_str());
+            radius=ball_tex.width/2.0f;
+            reset();
+        }
+        void unload(){UnloadTexture(ball_tex);}
+        void update(const Player& player,Blocks& blocks,Powerups& powerup){
             if(IsKeyPressed(KEY_SPACE)){
                 moving=true;
             }
-            if(!moving){
-                //go along with the sliders x
-                pos.x=player.get_rec().x+player.get_rec().width/2;
-            }
-            else{
-                //if the ball hits the side it changes the direction
-                if(pos.x+radius>=Screen_width){
-                    speed_x*=-1;
-                    pos.x=Screen_width-radius;
-                } 
-                else if(pos.x-radius<=0){
-                    speed_x*=-1;
-                    pos.x=0+radius;
+            for(size_t i=0;i<balls.size();){
+                Ball& ball=balls[i];
+
+                if(!moving){
+                    //go along with the sliders x
+                    ball.pos.x=player.get_rec().x+player.get_rec().width/2;
+                    i++;
                 }
+                else{
+                    //if the ball hits the side it changes the direction
+                    if(ball.pos.x+radius>=Screen_width){
+                        ball.speed_x*=-1;
+                        ball.pos.x=Screen_width-radius;
+                    } 
+                    else if(ball.pos.x-radius<=0){
+                        ball.speed_x*=-1;
+                        ball.pos.x=0+radius;
+                    }
 
-                if(pos.y-radius<=0){
-                    speed_y*=-1;
-                    pos.y=radius;
+                    if(ball.pos.y-radius<=0){
+                        ball.speed_y*=-1;
+                        ball.pos.y=radius;
+                    }
+
+                    check_collision_with_slider(ball,player);
+                    check_collison_with_blocks(ball,blocks,powerup);
+
+                    ball.pos.x+=ball.speed_x;
+                    ball.pos.y+=ball.speed_y;
+
+                    if(ball.pos.y-radius>=Screen_height) balls.erase(balls.begin()+i);
+                    else i++;
                 }
-
-                check_collision_with_slider(player);
-                check_collison_with_blocks(blocks);
-
-                pos.x+=speed_x;
-                pos.y+=speed_y;
-
-                if(pos.y+radius>=Screen_height) terminate=true;
             }
+
+            if(balls.empty()) terminate=true;
         }
         void draw(){
             Rectangle src={
@@ -396,24 +513,22 @@ class Ball{
                 (float)ball_tex.width,
                 (float)ball_tex.height
             };
-
-            Rectangle ball={
-                pos.x,
-                pos.y,
-                radius*scale,
-                radius*scale
-            };
-
-            DrawTexturePro(
-                ball_tex,
-                src,
-                ball,
-                {radius,radius},
-                0.0f,
-                WHITE
-            );
-            
-
+            for(const auto& ball:balls){
+                Rectangle dest={
+                    ball.pos.x,
+                    ball.pos.y,
+                    radius*scale,
+                    radius*scale
+                };
+                DrawTexturePro(
+                    ball_tex,
+                    src,
+                    dest,
+                    {radius,radius},
+                    0.0f,
+                    WHITE
+                );
+            }
             if(!moving){
                 DrawText(
                     "Press SPACE to start",
@@ -427,25 +542,49 @@ class Ball{
         bool is_over(){return terminate;}
 
         void reset(){ 
-            pos={ Screen_width/2.0f, Screen_height-150 };
+            balls={Ball{}};
             moving=false;
             terminate=false;
         }
 };
+void Powerups::update(float dt, Player& player, int& lives, Balls& balls){
+    for(size_t i=0; i<powerups.size();){
+        powerups[i].y += fall_speed * dt;
 
+        if(CheckCollisionCircleRec(
+            {powerups[i].x, powerups[i].y},
+            radius, player.get_rec()
+        )){
+            if(powerups[i].type == L) lives++;
+            else if(powerups[i].type == EX) player.temp_size(3);
+            else if(powerups[i].type == SH) player.temp_size(1);
+            else if(powerups[i].type == AB) balls.add_ball();
+
+            powerups.erase(powerups.begin()+i);
+        }
+        else if(powerups[i].y-radius > Screen_height){
+            powerups.erase(powerups.begin()+i);
+        }
+        else{
+            i++;
+        }
+    }
+}
 enum State{
     MENU,
     GAMEPLAY,
-    GAMEOVER
+    GAMEOVER,
+    TEST
 };
 
 int main(){
     InitWindow(Screen_width,Screen_height,"Arkanoid-clone");
     SetTargetFPS(60);
 
-    Ball ball;
+    Balls balls;
     Player player;
     Blocks blocks;
+    Powerups powerup;
 
     std::string level_to_load_path=levels_path+"/level"+std::to_string(curr_level)+".txt";
     blocks.load_level_from_file(level_to_load_path);
@@ -460,13 +599,22 @@ int main(){
 
     while(!WindowShouldClose()){
         
+        if(curr_state==TEST){
+            BeginDrawing();
+            ClearBackground(BLACK);
+            powerup.draw();
+            EndDrawing();
+        }
+
+
         if(curr_state==GAMEPLAY){
             player.update();
             blocks.update();
-            ball.update(player,blocks);
-            if(ball.is_over()){
+            balls.update(player,blocks,powerup);
+            powerup.update(GetFrameTime(),player,lives,balls);
+            if(balls.is_over()){
                 lives--;
-                ball.reset();
+                balls.reset();
             }
             if(lives==0) curr_state=GAMEOVER;
 
@@ -475,7 +623,8 @@ int main(){
             ClearBackground(BLACK);
             player.draw();
             blocks.draw();
-            ball.draw();
+            balls.draw();
+            powerup.draw();
 
             DrawText(TextFormat("Lives: %i",lives),20,20,20,WHITE);
             DrawText(TextFormat("Score: %i",score),Screen_width-120,20,20,WHITE);
@@ -517,7 +666,10 @@ int main(){
                 if(IsMouseButtonPressed(MOUSE_LEFT_BUTTON)){
                     lives=3;
                     score=0;
-                    ball.reset();
+                    balls.reset();
+                    powerup.clear();
+                    player.change_slider(2);
+                    blocks.load_level_from_file(level_to_load_path);
                     curr_state=GAMEPLAY;
                 }
             }
@@ -556,7 +708,7 @@ int main(){
     }
 
     blocks.unload();
-    ball.unload();
+    balls.unload();
     player.unload();
 
     CloseWindow();
