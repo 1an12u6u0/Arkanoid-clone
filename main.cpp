@@ -13,7 +13,7 @@ int score=0;
 int highscore=0;
 
 int curr_level=1;
-int drop_chance=60; //powerup drow chance
+int drop_chance=80; //powerup drow chance
 
 const std::string textures_path="assets/textures";
 const std::string levels_path="assets/levels";
@@ -82,6 +82,10 @@ class Player{
             long_slider=LoadTexture((textures_path+"/long_slider.png").c_str());
             medium_slider=LoadTexture((textures_path+"/slider.png").c_str());
             small_slider=LoadTexture((textures_path+"/small_slider.png").c_str());
+
+            if(long_slider.id==0) for(int i=0;i<5;i++) std::cerr<<"slider texture: "<<(textures_path+"/long_slider.png")<<" couldnt be opened or it doesnt exist\n";
+            if(medium_slider.id==0) for(int i=0;i<5;i++) std::cerr<<"slider texture: "<<(textures_path+"/slider.png")<<" couldnt be opened or it doesnt exist\n";
+            if(small_slider.id==0) for(int i=0;i<5;i++) std::cerr<<"slider texture: "<<(textures_path+"/small_slider.png")<<" couldnt be opened or it doesnt exist\n";
 
             curr_slider_tex=medium_slider;
             current_size=2;
@@ -166,36 +170,6 @@ struct Powerup{
     float x=0.0f;
     float y=0.0f;
 };
-class Balls;
-
-class Powerups{
-    private:
-        float radius=10.0f;
-        float fall_speed=100.0f;
-        Color colors[END]={RED,GREEN,PURPLE,ORANGE};
-        std::vector<Powerup> powerups;
-        // Color L_color =RED;
-        // Color EX_color=GREEN;
-        // Color SH_color=PURPLE;
-        // Color AB_color=ORANGE;
-    public:
-        void spawn(Rectangle block_rec){
-            if(GetRandomValue(1,100)>drop_chance) return;
-
-            Powerup p;
-            p.type=(PowerupType)GetRandomValue(0,END-1);
-            p.x=block_rec.x+block_rec.width/2.0f;
-            p.y=block_rec.y+block_rec.height/2.0f;
-            powerups.push_back(p);
-        }
-        void update(float dt,Player& player,int& lives,Balls& balls);
-        void draw(){
-            for(const auto& powerup:powerups){
-                DrawCircle(powerup.x,powerup.y,radius,colors[powerup.type]);
-            }
-        }
-        void clear(){powerups.clear();}
-};
 
 class Blocks{
     private:
@@ -218,11 +192,11 @@ class Blocks{
         std::vector<std::vector<int>> level_map;
     public:
         std::vector<block>& get_blocks(){return blocks;}
-        void load_level_from_file(const std::string& file_path){
+        bool load_level_from_file(const std::string& file_path){
             std::ifstream file(file_path);
             if(!file.is_open()){
                 for(int i=0;i<5;i++) std::cerr<<"level file: "<<file_path<<" couldnt be opened or it doesnt exist\n";
-                return;
+                return false;
             }
 
             std::vector<std::vector<int>> loaded_map;
@@ -244,11 +218,11 @@ class Blocks{
 
             if(loaded_map.empty()){
                 for(int i=0;i<5;i++) std::cerr<<"could load map from file\n";
-                return;
+                return false;
             }
 
             load_level(loaded_map);
-            return;
+            return true;
         }
         Blocks(){
             //load all textures and add them to the textures vec
@@ -340,6 +314,12 @@ class Blocks{
                 }
             }
         }
+        bool done(){
+            for(auto& curr_block:blocks){
+                if(curr_block.show==true&&curr_block.color_idx!=(GR-1))return false;
+            }
+            return true;
+        }
         void draw(){
             for(const auto& b:blocks){
                 if(b.show==false) continue;
@@ -392,6 +372,37 @@ struct Ball{
     };
     float speed_x=4.0f;
     float speed_y=-4.0f;
+};
+
+class Balls;
+
+class Powerups{
+    private:
+        float radius=10.0f;
+        float fall_speed=100.0f;
+        Color colors[END]={RED,GREEN,PURPLE,ORANGE};
+        std::vector<Powerup> powerups;
+        // Color L_color =RED;
+        // Color EX_color=GREEN;
+        // Color SH_color=PURPLE;
+        // Color AB_color=ORANGE;
+    public:
+        void spawn(Rectangle block_rec){
+            if(GetRandomValue(1,100)>drop_chance) return;
+
+            Powerup p;
+            p.type=(PowerupType)GetRandomValue(0,END-1);
+            p.x=block_rec.x+block_rec.width/2.0f;
+            p.y=block_rec.y+block_rec.height/2.0f;
+            powerups.push_back(p);
+        }
+        void update(float dt,Player& player,int& lives,Balls& balls);
+        void draw(){
+            for(const auto& powerup:powerups){
+                DrawCircle(powerup.x,powerup.y,radius,colors[powerup.type]);
+            }
+        }
+        void clear(){powerups.clear();}
 };
 
 class Balls{
@@ -449,15 +460,22 @@ class Balls{
             }
         }
     public:
-        void add_ball() {
-            Ball new_ball;
+        void add_balls() {
+            Ball new_ball1;
+            Ball new_ball2;
             if (!balls.empty()) {
-                new_ball.pos = balls[0].pos;
+                new_ball1.pos=balls[0].pos;
+                new_ball2.pos=balls[0].pos;
             }
-            new_ball.speed_x = (GetRandomValue(0, 1) == 0 ? -4.0f : 4.0f);
-            new_ball.speed_y = -4.0f;
-            balls.push_back(new_ball);
-            moving = true;
+            new_ball1.speed_x=(GetRandomValue(0,1)==0?-4.0f:4.0f);
+            new_ball1.speed_y=-4.0f;
+
+            new_ball2.speed_x=-new_ball1.speed_x;
+            new_ball2.speed_y=-new_ball1.speed_y;
+
+            balls.push_back(new_ball1);
+            balls.push_back(new_ball2);
+            moving=true;
         }
         Balls(){
             ball_tex=LoadTexture((textures_path+"/ball.png").c_str());
@@ -547,7 +565,8 @@ class Balls{
             terminate=false;
         }
 };
-void Powerups::update(float dt, Player& player, int& lives, Balls& balls){
+
+void Powerups::update(float dt,Player& player,int& lives,Balls& balls){
     for(size_t i=0; i<powerups.size();){
         powerups[i].y += fall_speed * dt;
 
@@ -558,7 +577,7 @@ void Powerups::update(float dt, Player& player, int& lives, Balls& balls){
             if(powerups[i].type == L) lives++;
             else if(powerups[i].type == EX) player.temp_size(3);
             else if(powerups[i].type == SH) player.temp_size(1);
-            else if(powerups[i].type == AB) balls.add_ball();
+            else if(powerups[i].type == AB) balls.add_balls();
 
             powerups.erase(powerups.begin()+i);
         }
@@ -570,10 +589,12 @@ void Powerups::update(float dt, Player& player, int& lives, Balls& balls){
         }
     }
 }
+
 enum State{
     MENU,
     GAMEPLAY,
     GAMEOVER,
+    WIN,
     TEST
 };
 
@@ -610,6 +631,20 @@ int main(){
         if(curr_state==GAMEPLAY){
             player.update();
             blocks.update();
+
+            if(blocks.done()){
+                curr_level++;
+                level_to_load_path=levels_path+"/level"+std::to_string(curr_level)+".txt";
+
+                balls.reset();
+                powerup.clear();
+                player.change_slider(2);
+                if(!blocks.load_level_from_file(level_to_load_path)){
+                    curr_state=WIN;
+                }
+            }
+
+
             balls.update(player,blocks,powerup);
             powerup.update(GetFrameTime(),player,lives,balls);
             if(balls.is_over()){
@@ -664,6 +699,8 @@ int main(){
             if(CheckCollisionPointRec(GetMousePosition(),play_button)){
                 play_button_color=DARKGRAY;
                 if(IsMouseButtonPressed(MOUSE_LEFT_BUTTON)){
+                    curr_level=1;
+                    level_to_load_path=levels_path+"/level"+std::to_string(curr_level)+".txt";
                     lives=3;
                     score=0;
                     balls.reset();
@@ -672,6 +709,7 @@ int main(){
                     blocks.load_level_from_file(level_to_load_path);
                     curr_state=GAMEPLAY;
                 }
+
             }
             else play_button_color=GRAY;
 
@@ -705,6 +743,46 @@ int main(){
 
             EndDrawing();
         }
+        if(curr_state==WIN){
+            BeginDrawing();
+            ClearBackground(BLACK);
+
+            DrawText(
+                "YOU WIN!",
+                (Screen_width-MeasureText("YOU WIN!",50))/2,
+                Screen_height/2-140,
+                50,
+                GREEN
+            );
+
+            DrawText(
+                TextFormat("Final Score: %i",score),
+                (Screen_width-MeasureText(TextFormat("Final Score: %i",score),30))/2,
+                Screen_height/2-50,
+                30,
+                GOLD
+            );
+
+            Color return_button_color;
+            if(CheckCollisionPointRec(GetMousePosition(),return_button)){
+                return_button_color=DARKGRAY;
+                if(IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) curr_state=MENU;
+            }
+            else return_button_color=GRAY;
+
+            DrawRectangleRec(return_button,return_button_color);
+            DrawText(
+                "Return to menu",
+                (Screen_width-MeasureText("Return to menu",30))/2,
+                return_button.y+15,
+                30,
+                RAYWHITE
+            );
+
+            EndDrawing();
+        }
+
+
     }
 
     blocks.unload();
