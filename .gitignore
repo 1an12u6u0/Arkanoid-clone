@@ -1,0 +1,42 @@
+# Build folders
+build/
+out/
+cmake-build-*/
+
+# Compiled files
+*.exe
+*.o
+*.obj
+*.dll
+*.pdb
+*.ilk
+*.a
+*.lib
+
+# CMake
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+CMakeUserPresets.json
+Makefile
+compile_commands.json
+
+# VS Code
+.vscode/
+.history/
+
+# Visual Studio
+.vs/
+*.suo
+*.user
+
+# Windows
+Thumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+
+# Game-generated files
+highscore.txt
+
+# Logs
+*.log
