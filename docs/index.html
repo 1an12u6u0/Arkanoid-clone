@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Arkanoid Clone</title>
+  <style>
+    body { margin: 0; background: #10131d; color: #eef2ff; font-family: system-ui, sans-serif; text-align: center; }
+    main { padding: 18px 12px 28px; }
+    h1 { margin: 0 0 6px; }
+    p { margin: 8px 0 14px; }
+    canvas { display: block; width: min(100%, 800px, 71vh); height: auto; margin: auto; background: #000; border: 1px solid #485472; border-radius: 6px; }
+    canvas:focus { outline: 2px solid #77caff; }
+    #status { color: #a9badc; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Arkanoid Clone</h1>
+    <p>Click Play, move the mouse to control the paddle, and press Space to launch.</p>
+    <p id="status" role="status">Loading game...</p>
+    <canvas id="canvas" width="800" height="900" tabindex="0" oncontextmenu="event.preventDefault()"></canvas>
+  </main>
+  <script>
+    var canvas = document.getElementById('canvas');
+    canvas.addEventListener('pointerdown', function () { canvas.focus(); });
+    canvas.addEventListener('keydown', function (event) {
+      if (event.code === 'Space') event.preventDefault();
+    });
+    var Module = {
+      canvas: canvas,
+      onRuntimeInitialized: function () { document.getElementById('status').hidden = true; }
+    };
+  </script>
+  <script async type="text/javascript" src="index.js"></script>
+</body>
+</html>
